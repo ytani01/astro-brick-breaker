@@ -1,17 +1,220 @@
 ---
-
+import '../styles/global.css';
 ---
 
-<html lang="en">
+<html lang="ja">
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
+		<title>Neon Breaker - Astro Retro Arcade Brick Game</title>
+		<meta name="description" content="Experience high-octane retro neon brick-breaking action! Play with multi-balls, lasers, and dynamic synthesizer sounds built using Astro and HTML5 Canvas." />
+		
+		<!-- SEO Meta Tags -->
+		<meta property="og:title" content="Neon Breaker - Astro Retro Arcade Brick Game" />
+		<meta property="og:description" content="Dynamic, glowing retro brick breaker game built using Astro, HTML5 Canvas, and Web Audio API synthesizer." />
+		<meta property="og:type" content="website" />
 	</head>
 	<body>
-		<h1>Astro</h1>
+		<main class="game-container">
+			<!-- Game Header with Title & Live Stats -->
+			<header class="game-header glass">
+				<div class="title-section">
+					<h1 id="main-title">NEON BREAKER</h1>
+					<p>Retro Future Arcade</p>
+				</div>
+				<div class="stats-panel">
+					<div class="stat-item">
+						<span class="stat-label">Stage</span>
+						<span id="stat-stage" class="stat-value secondary">1</span>
+					</div>
+					<div class="stat-item">
+						<span class="stat-label">Score</span>
+						<span id="stat-score" class="stat-value primary">00000</span>
+					</div>
+					<div class="stat-item">
+						<span class="stat-label">Lives</span>
+						<span id="stat-lives" class="stat-value secondary">3</span>
+					</div>
+				</div>
+			</header>
+
+			<!-- Interactive Canvas & Overlay Wrappers -->
+			<div class="canvas-wrapper" id="canvas-container">
+				<!-- Combo multiplier pop -->
+				<div id="combo-badge" class="combo-badge">1x COMBO</div>
+				
+				<canvas id="game-canvas"></canvas>
+
+				<!-- 1. Start Overlay -->
+				<div id="overlay-start" class="overlay glass show">
+					<div class="overlay-content glass">
+						<h2 class="overlay-title win">NEON BREAKER</h2>
+						<p class="overlay-text">
+							爽快感抜群のネオン調ブロック崩し！<br/>
+							マルチボール、レーザー、スローモーション等のパワーアップを駆使して、すべてのブロックを破壊しよう。
+						</p>
+						<button id="btn-start" class="btn" autofocus>ゲームスタート</button>
+					</div>
+				</div>
+
+				<!-- 2. Pause Overlay -->
+				<div id="overlay-pause" class="overlay glass">
+					<div class="overlay-content glass">
+						<h2 class="overlay-title pause">PAUSED</h2>
+						<p class="overlay-text">
+							一時停止中。<br/>
+							息を整えて、準備ができたら再開しましょう。
+						</p>
+						<button id="btn-resume" class="btn btn-secondary">再開する</button>
+					</div>
+				</div>
+
+				<!-- 3. Game Over Overlay -->
+				<div id="overlay-gameover" class="overlay glass">
+					<div class="overlay-content glass">
+						<h2 class="overlay-title lose">GAME OVER</h2>
+						<p class="overlay-text">
+							ゲームオーバー！<br/>
+							あなたの最終スコア: <span id="final-score" class="stat-value primary">0</span>
+						</p>
+						<button id="btn-restart" class="btn">もう一度プレイ</button>
+					</div>
+				</div>
+
+				<!-- 4. Stage Clear Overlay -->
+				<div id="overlay-clear" class="overlay glass">
+					<div class="overlay-content glass">
+						<h2 class="overlay-title win">STAGE CLEAR</h2>
+						<p class="overlay-text">
+							ステージクリア！素晴らしいテクニックです！<br/>
+							次のステージへ進む準備はいいですか？
+						</p>
+						<button id="btn-next" class="btn">次のステージへ</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Footer Instruction Controls -->
+			<footer class="controls-panel glass">
+				<div class="control-item">
+					<span class="key-cap">A</span>
+					<span class="key-cap">D</span>
+					<span>または</span>
+					<span class="key-cap">←</span>
+					<span class="key-cap">→</span>
+					<span>：移動</span>
+				</div>
+				<div class="control-item">
+					<span class="key-cap">SPACE</span>
+					<span>：スタート / 一時停止 / レーザー発射</span>
+				</div>
+			</footer>
+		</main>
+
+		<!-- Client side JavaScript initialization -->
+		<script>
+			import { SoundManager } from '../components/SoundManager.js';
+			import { GameCore } from '../components/GameCore.js';
+
+			document.addEventListener('DOMContentLoaded', () => {
+				const canvas = document.getElementById('game-canvas');
+				const canvasContainer = document.getElementById('canvas-container');
+				
+				// UI Elements
+				const scoreEl = document.getElementById('stat-score');
+				const livesEl = document.getElementById('stat-lives');
+				const stageEl = document.getElementById('stat-stage');
+				const comboEl = document.getElementById('combo-badge');
+				const finalScoreEl = document.getElementById('final-score');
+
+				// Overlays
+				const overlayStart = document.getElementById('overlay-start');
+				const overlayPause = document.getElementById('overlay-pause');
+				const overlayGameOver = document.getElementById('overlay-gameover');
+				const overlayClear = document.getElementById('overlay-clear');
+
+				// Buttons
+				const btnStart = document.getElementById('btn-start');
+				const btnResume = document.getElementById('btn-resume');
+				const btnRestart = document.getElementById('btn-restart');
+				const btnNext = document.getElementById('btn-next');
+
+				// Managers Instantiation
+				const soundManager = new SoundManager();
+				let game = null;
+
+				// Game callbacks
+				const callbacks = {
+					onScoreChange: (score) => {
+						scoreEl.textContent = String(score).padStart(5, '0');
+					},
+					onLivesChange: (lives) => {
+						livesEl.textContent = '❤️'.repeat(Math.max(0, lives)) || '💔';
+					},
+					onStageChange: (stage) => {
+						stageEl.textContent = String(stage);
+					},
+					onComboChange: (combo) => {
+						if (combo > 1) {
+							comboEl.textContent = `${combo}x COMBO!`;
+							comboEl.classList.add('active');
+							// コンボ数に応じて拡大アニメーション
+							comboEl.style.transform = `translateX(-50%) scale(${1 + Math.min(combo * 0.08, 0.5)})`;
+						} else {
+							comboEl.classList.remove('active');
+							comboEl.style.transform = `translateX(-50%) scale(0.8)`;
+						}
+					},
+					onStateChange: (state) => {
+						// Hide all overlays first
+						overlayStart.classList.remove('show');
+						overlayPause.classList.remove('show');
+						overlayGameOver.classList.remove('show');
+						overlayClear.classList.remove('show');
+						canvasContainer.classList.remove('active');
+
+						if (state === 'START') {
+							overlayStart.classList.add('show');
+						} else if (state === 'PLAYING') {
+							canvasContainer.classList.add('active');
+						} else if (state === 'PAUSED') {
+							overlayPause.classList.add('show');
+						} else if (state === 'GAME_OVER') {
+							finalScoreEl.textContent = String(game.score);
+							overlayGameOver.classList.add('show');
+						} else if (state === 'STAGE_CLEAR') {
+							overlayClear.classList.add('show');
+						}
+					}
+				};
+
+				// Core initialization
+				game = new GameCore(canvas, soundManager, callbacks);
+
+				// Button Actions
+				const handleStartGame = () => {
+					game.startGame();
+				};
+
+				btnStart.addEventListener('click', handleStartGame);
+				btnRestart.addEventListener('click', handleStartGame);
+				btnNext.addEventListener('click', handleStartGame);
+				
+				btnResume.addEventListener('click', () => {
+					game.setState('PLAYING');
+				});
+
+				// Animation Loop
+				function gameLoop(timestamp) {
+					game.draw(timestamp);
+					requestAnimationFrame(gameLoop);
+				}
+
+				// Start loop
+				requestAnimationFrame(gameLoop);
+			});
+		</script>
 	</body>
 </html>
